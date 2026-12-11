@@ -1,0 +1,37 @@
+/*
+  Umbra palette, 60 / 30 / 10
+  60  bleached lilac: a street at noon
+  30  aubergine: the shadow. Painters mix shade from violet because it sits opposite sunlight on the wheel
+  10  sun: the only warm thing on the page, so it always means "sun" or "go"
+*/
+@font-face { font-family: Anybody; src: url(/fonts/anybody.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
+@font-face { font-family: Schibsted; src: url(/fonts/schibsted.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
+@view-transition { navigation: auto; }
+
+:root {
+  --lilac: #dad3ec;
+  --chalk: #f2eef9;
+  --haze: #c6bbe0;
+  --umbra: #24123f;
+  --dusk: #55427c;
+  --sun: #ffd21f;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --gutter: clamp(20px, 4vw, 64px);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+html { background: var(--lilac); color: var(--umbra); font: 400 1.0625rem/1.5 Schibsted, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+body { min-height: 100dvh; overflow-x: clip; }
+h1, h2, h3, .wide { font-family: Anybody, sans-serif; font-weight: 800; line-height: .94; letter-spacing: -.02em; text-wrap: balance; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+::selection { background: var(--sun); color: var(--umbra); }
+:focus-visible { outline: 3px solid var(--umbra); outline-offset: 3px; border-radius: 4px; }
+.on-dark :focus-visible, .on-dark:focus-visible { outline-color: var(--sun); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mark { font: 900 1.35rem/1 Anybody, sans-serif; font-stretch: 150%; letter-spacing: -.02em; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 30px; border-radius: 99px; background: var(--sun); color: var(--umbra); font-weight: 700; font-size: 1.125rem; text-decoration: none; box-shadow: 0 0 0 0 rgb(36 18 63 / .35); transition: box-shadow .35s var(--ease), transform .35s var(--ease); }
+/* Hover lifts the button off the pavement, so it throws a longer shadow. */
+@media (hover: hover) { .btn:hover { transform: translate(-5px, -5px); box-shadow: 10px 10px 0 0 rgb(36 18 63 / .35); } }
+.btn:active { transform: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } @view-transition { navigation: none; } }

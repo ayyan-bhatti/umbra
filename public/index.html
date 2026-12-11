@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Umbra: walk on the dark side of the street</title>
+<meta name="description" content="Walking directions that keep you in the shade. Drag the sun, and your route bends to stay cool.">
+<meta name="theme-color" content="#dad3ec">
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/home.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+</head>
+<body>
+<header class="top"><a class="mark" href="/">Umbra</a><a class="go" href="/map">Open the map</a></header>
+
+<main>
+  <section class="day" id="day" aria-label="Introduction">
+    <div class="stage" id="stage">
+      <canvas id="hero" aria-hidden="true"></canvas>
+      <div class="beat on">
+        <h1>Walk on the dark side of the street.</h1>
+        <div class="row"><a class="btn" href="/map">Find some shade</a><p>Umbra plans the coolest way to walk somewhere, by working out where every shadow in the city will fall.</p></div>
+      </div>
+      <div class="beat"><p class="say">At noon, the shadows hide under the buildings.</p></div>
+      <div class="beat"><p class="say">By evening, they've covered half the road.</p></div>
+      <div class="beat"><p class="say">So the best route depends on when you leave.</p><div class="row"><a class="btn" href="/map">Plan a walk</a></div></div>
+      <div class="clock" aria-hidden="true"><span id="time">06:30</span><span class="line"><span class="orb"></span></span><span>19:30</span></div>
+    </div>
+  </section>
+
+  <section class="why on-dark">
+    <h2>Heat kills about 489,000 people a year.</h2>
+    <div class="cols"><p>That is the <a href="https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health">World Health Organization's estimate</a> for 2000 to 2019. The simplest protection we have is standing in the shade, and no one's directions tell you where it is.</p></div>
+  </section>
+
+  <section class="proof" id="proof">
+    <h2>One extra minute. Nine fewer in the sun.</h2>
+    <p>The same walk across Midtown Manhattan, at noon on 15 July. Dark is shade, yellow is full sun.</p>
+    <div class="walks">
+      <div class="walk"><div class="head"><span>Shortest route</span><span>18.1 min</span></div><div class="strip" style="--w:33%"><i><b>33%</b></i></div></div>
+      <div class="walk"><div class="head"><span>Umbra's route</span><span>19.1 min</span></div><div class="strip" style="--w:85%"><i><b>85%</b></i></div></div>
+    </div>
+  </section>
+
+  <section class="street" id="street">
+    <div class="txt"><h2>Cross the road. Drop the sun.</h2><p>Move the sun and watch who gets shade. Umbra does this for every pavement in the neighbourhood, every 15 minutes of the day, then finds your way through.</p></div>
+    <svg viewBox="0 0 1440 620" role="img" aria-label="A street with two buildings. Moving the sun changes which pavement is in shade.">
+      <defs><clipPath id="roadclip"><rect x="340" y="0" width="760" height="620"/></clipPath></defs>
+      <circle id="s-sun" r="46" fill="#ffd21f"/>
+      <rect x="0" y="560" width="1440" height="60" fill="#dad3ec"/>
+      <polygon id="s-shade" fill="#24123f" opacity=".32" clip-path="url(#roadclip)"/>
+      <g id="s-b"></g>
+      <g id="s-p1"></g><g id="s-p2"></g>
+    </svg>
+  </section>
+
+  <section class="cities"><h2>Pick a city, or search for your own</h2><ul id="cities"></ul></section>
+</main>
+
+<footer class="on-dark">
+  <p class="big">Leave the sun to the buildings.</p>
+  <a class="btn" href="/map">Open the map</a>
+  <small>Streets and buildings from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, through OpenFreeMap. Building heights are missing in some places, so shade there is an estimate. Street trees and awnings aren't mapped, so the real walk is often shadier.</small>
+</footer>
+<script type="module" src="/js/hero.js"></script>
+<script type="module" src="/js/home.js"></script>
+</body>
+</html>
