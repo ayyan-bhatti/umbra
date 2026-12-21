@@ -23,7 +23,7 @@ async function tileTemplate() {
   return template;
 }
 
-async function cachedTile(name, load) {
+export async function cachedTile(name, load) {
   const file = path.join(CACHE, name);
   const cached = await readFile(file).catch(() => null);
   if (cached) return cached;
@@ -161,7 +161,7 @@ export async function loadArea(lat, lon, radius) {
   if (out.buildings.length < SPARSE) {
     const extra = [];
     let guessed = 0;
-    await Promise.all(jobs.map((job) => open((x, y) => cachedTile(`o-${Z}-${x}-${y}.pbf`, () => overtureTile(Z, x, y)), job, ({ near, each, polys }) => {
+    await Promise.all(jobs.map((job) => open((x, y) => cachedTile(`o-${Z}-${x}-${y}.pbf`, () => overtureTile('buildings', Z, x, y)), job, ({ near, each, polys }) => {
       each('building', (f) => {
         const { height, num_floors, min_height, is_underground } = f.properties;
         if (is_underground) return;
@@ -171,6 +171,18 @@ export async function loadArea(lat, lon, radius) {
     }))).then(() => {
       if (extra.length > out.buildings.length * 1.3) { out.buildings = extra; unmeasured = guessed; }
     }, (e) => console.error('Overture:', e.message)); // the plain map still works without it
+  }
+
+  // Few landmarks: add businesses from Overture that it is reasonably sure still exist.
+  if (spots.length < 60) {
+    await Promise.all(jobs.map((job) => open((x, y) => cachedTile(`p-${Z}-${x}-${y}.pbf`, () => overtureTile('places', Z, x, y)), job, ({ m, near, each }) => {
+      each('place', (f) => {
+        const name = String(f.properties['@name'] || '').slice(0, 60);
+        if (f.type !== 1 || !name || !(f.properties.confidence >= .7)) return;
+        const [x, y] = m(f.loadGeometry()[0][0]);
+        if (near([[x, y]], radius * .68)) spots.push({ name, kind: 'shop', rank: 100, x, y });
+      });
+    }))).catch((e) => console.error('Overture:', e.message));
   }
 
   out.guessed = out.buildings.length ? Math.round(unmeasured / out.buildings.length * 100) / 100 : 1;

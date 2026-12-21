@@ -4,6 +4,8 @@ import { sunPosition, localToUtc, daylightSteps } from '../engine/sun.js';
 import { prepare, route, nearestNode, shadeAt } from '../engine/route.js';
 import { buildGraph } from '../server/graph.js';
 import { pickPlaces } from '../server/tiles.js';
+import { search, parseCoords } from '../server/search.js';
+import { keyPoints, directionsUrl } from '../public/js/handoff.js';
 import { heightMap, isShaded } from '../server/shade.js';
 
 const deg = 180 / Math.PI;
@@ -64,4 +66,24 @@ test('shade matrix interpolates and clamps', () => {
   const b = Uint8Array.from([0, 255]);
   assert.equal(shadeAt(b, 1, 0.5)(0), 0.5);
   assert.equal(shadeAt(b, 1, 9)(0), 1);
+});
+
+test('search: finds the area when the shop itself is unknown', async () => {
+  const area = { name: 'Millat Town', lat: 31.49, lon: 73.1 };
+  const geocode = async (q) => (q === 'millat town' ? [area] : []);
+  assert.deepEqual(await search('urban spice millat town', null, { geocode, business: async () => [] }), { items: [area], missing: 'urban spice' });
+  const shop = { name: 'Urban Spice', lat: 31.491, lon: 73.1 };
+  assert.deepEqual(await search('urban spice millat town', null, { geocode, business: async (w) => (w === 'urban spice' ? [shop] : []) }), { items: [shop, area], missing: '' });
+});
+test('search: reads coordinates and Google Maps links', () => {
+  assert.deepEqual(parseCoords('31.4843, 73.1064'), { lat: 31.4843, lon: 73.1064 });
+  assert.deepEqual(parseCoords('https://www.google.com/maps/place/X/@31.1,73.1,17z/data=!3d31.4843!4d73.1064'), { lat: 31.4843, lon: 73.1064 });
+  assert.equal(parseCoords('221 Baker Street, London'), null);
+});
+
+test('handoff: keeps the corners of a route, within the limit', () => {
+  const line = [[0, 0], [50, 0], [100, 0], [100, 50], [100, 100], [200, 100]];
+  assert.deepEqual(keyPoints(line, 9), [[100, 0], [100, 100]]);
+  assert.equal(keyPoints(line, 1).length, 1);
+  assert.equal(new URL(directionsUrl(line, (p) => p, true)).searchParams.get('waypoints'), '100.000000,0.000000|100.000000,100.000000');
 });

@@ -42,6 +42,7 @@
   <label class="avoid" for="avoid"><span>How far out of your way?</span>
     <input id="avoid" type="range" min="0" max="8" step="0.5" value="3"><span class="ends"><span>Not at all</span><span>Anything for shade</span></span></label>
   <div class="when" role="group" aria-label="Date"><button type="button" data-when="live" aria-pressed="false">Live</button><button type="button" data-when="today" aria-pressed="false">Today</button><button type="button" data-when="summer" aria-pressed="true">Summer</button></div>
+  <a class="out" id="gmaps" href="https://www.google.com/maps" target="_blank" rel="noopener">Open in Google Maps</a>
   <p class="est" id="est" hidden>Few heights are measured here, so shade is a rough estimate.</p>
 </main>
 
@@ -58,7 +59,7 @@
   <div class="ends"><span id="rise"></span><span class="mid"><button type="button" id="play">Play the day</button><span class="hint">Drag the sun. Taller bars mean more shade.</span></span><span id="set"></span></div>
 </section>
 
-<div class="load" id="load" role="status"><span class="eclipse" aria-hidden="true"></span><p id="loadmsg">Raising the buildings</p><a class="btn" href="/map">Open New York instead</a></div>
+<div class="load" id="load" role="status"><span class="eclipse" aria-hidden="true"></span><p id="loadmsg">Raising the buildings</p><a class="btn" href="/map?lat=40.7536&amp;lon=-73.9832&amp;place=New+York">Open New York instead</a></div>
 <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap, Overture</a>
 <script type="module" src="/js/map.js"></script>
 </body>

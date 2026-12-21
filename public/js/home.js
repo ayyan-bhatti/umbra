@@ -120,7 +120,7 @@ try {
   if (!res.ok) throw new Error(res.status);
   const rows = (await res.json()).map((c) => {
     const li = document.createElement('li'), a = document.createElement('a'), n = document.createElement('span'), info = document.createElement('span'), time = document.createElement('b'), sun = document.createElement('span');
-    a.href = `/map?${new URLSearchParams({ lat: c.lat, lon: c.lon, name: c.name })}`;
+    a.href = `/map?${new URLSearchParams({ lat: c.lat, lon: c.lon, place: c.name })}`;
     n.className = 'n';
     n.textContent = c.name;
     info.className = 'a';
