@@ -69,7 +69,7 @@ const json = async (url) => {
 };
 
 export const routes = {
-  'GET /api/cities': () => CITIES,
+  'GET /api/cities': () => CITIES.map((c) => ({ ...c, tz: tzLookup(c.lat, c.lon) })),
 
   'GET /api/search': async ({ query }) => {
     const q = (query.get('q') || '').trim().slice(0, 100);

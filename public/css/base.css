@@ -7,6 +7,11 @@
 @font-face { font-family: Anybody; src: url(/fonts/anybody.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
 @font-face { font-family: Schibsted; src: url(/fonts/schibsted.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
 @view-transition { navigation: auto; }
+/* Pages change like an eclipse: the next one opens as a disc over the last. */
+@keyframes open { from { clip-path: circle(0 at 50% 55%); } to { clip-path: circle(120vmax at 50% 55%); } }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: open .9s cubic-bezier(.7, 0, .2, 1); mix-blend-mode: normal; }
+.mark { view-transition-name: mark; }
 
 :root {
   --lilac: #dad3ec;
@@ -35,3 +40,4 @@ button { cursor: pointer; border: 0; background: none; }
 @media (hover: hover) { .btn:hover { transform: translate(-5px, -5px); box-shadow: 10px 10px 0 0 rgb(36 18 63 / .35); } }
 .btn:active { transform: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } @view-transition { navigation: none; } }
+.w { display: inline-block; }

@@ -36,6 +36,12 @@ function csp(html) {
 }
 
 async function readBody(req, limit) {
+  if (process.env.VERCEL) { // Vercel has already read and parsed the body
+    let body;
+    try { body = req.body ?? {}; } catch { throw new HttpError(400, 'The request was not valid JSON.'); }
+    if (typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Expected a JSON object.');
+    return body;
+  }
   const chunks = [];
   let size = 0;
   for await (const c of req) {
@@ -84,7 +90,7 @@ export function createServer({ routes, mounts, perMinute = 240, bodyLimit = 64 *
       try { pathname = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, 'Bad path'); }
       if (pathname.includes('\0')) throw new HttpError(400, 'Bad path');
       if (pathname.startsWith('/api/')) {
-        const ip = req.socket.remoteAddress;
+        const ip = (process.env.VERCEL && req.headers['x-real-ip']) || req.socket.remoteAddress;
         const n = (hits.get(ip) || 0) + 1;
         hits.set(ip, n);
         if (n > perMinute) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');

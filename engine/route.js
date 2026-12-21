@@ -73,16 +73,19 @@ export function route(g, start, goal, shadeOf, avoid) {
   }
   if (dist[goal] === Infinity) return null;
   const path = [goal];
+  const legs = []; // [metres, shade 0..1] in walking order
   let metres = 0, sun = 0;
   for (let v = goal; v !== start;) {
     const e = prev[v];
     metres += g.len[e];
     sun += g.len[e] * (1 - shadeOf(e));
+    legs.push([g.len[e], shadeOf(e)]);
     v = g.edges[2 * e] === v ? g.edges[2 * e + 1] : g.edges[2 * e];
     path.push(v);
   }
   path.reverse();
-  return { path, metres, minutes: metres / WALK_MPS / 60, sunMinutes: sun / WALK_MPS / 60, shade: metres ? 1 - sun / metres : 1 };
+  legs.reverse();
+  return { path, legs, metres, minutes: metres / WALK_MPS / 60, sunMinutes: sun / WALK_MPS / 60, shade: metres ? 1 - sun / metres : 1 };
 }
 
 /** Wrap the server's byte matrix (steps x edges, 0-255) as an interpolating lookup. */
