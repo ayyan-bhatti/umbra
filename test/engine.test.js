@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sunPosition, localToUtc, daylightSteps } from '../engine/sun.js';
 import { prepare, route, nearestNode, shadeAt } from '../engine/route.js';
 import { buildGraph } from '../server/graph.js';
+import { pickPlaces } from '../server/tiles.js';
 import { heightMap, isShaded } from '../server/shade.js';
 
 const deg = 180 / Math.PI;
@@ -37,6 +38,12 @@ test('shade: a 20 m tower under a 45 degree southern sun shades only its north s
   assert.equal(isShaded(map, 0, 20, sun), true);
   assert.equal(isShaded(map, 0, 40, sun), false);
   assert.equal(isShaded(map, 0, -20, sun), false);
+});
+
+test('places: a crowded square keeps its three best landmarks, without repeats', () => {
+  const at = (name, kind, x = 10) => ({ name, kind, rank: 1, x, y: 10 });
+  const got = pickPlaces([at('Cafe', 'cafe'), at('Station', 'railway'), at('Station', 'railway'), at('Clinic', 'hospital'), at('Garden', 'park'), at('Far bank', 'bank', 500)]);
+  assert.deepEqual(got.map((p) => p.name), ['Station', 'Clinic', 'Garden', 'Far bank']);
 });
 
 test('routing: takes the shady detour only when asked', () => {

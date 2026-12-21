@@ -7,6 +7,29 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .pin#pin-b { border-radius: 50% 50% 4px 50%; background: var(--sun); color: var(--umbra); border: 3px solid var(--umbra); }
 .pin:active { cursor: grabbing; }
 
+/* Street names and landmarks, laid over the city. Tap a landmark to walk there. */
+#labels { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+#labels > * { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; }
+#labels > [hidden] { display: none; }
+.road { font-size: .8rem; font-weight: 600; color: var(--dusk); text-shadow: 0 0 3px var(--chalk), 0 0 3px var(--chalk), 0 0 6px var(--chalk); }
+.spot { pointer-events: auto; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 9px; border-radius: 99px; background: var(--chalk); font-size: .84rem; font-weight: 600; }
+.spot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dusk); }
+.spot:hover, .spot:focus-visible { background: var(--umbra); color: var(--chalk); z-index: 1; }
+.spot:hover::before { background: var(--sun); }
+.me { position: fixed; z-index: 3; left: 0; top: 0; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: var(--sun); border: 4px solid var(--umbra); box-shadow: 0 0 0 3px var(--chalk); pointer-events: none; }
+.me::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--umbra); animation: ping 2.4s var(--ease) infinite; }
+.me[hidden] { display: none; }
+@keyframes ping { to { transform: scale(3); opacity: 0; } }
+.area { position: fixed; z-index: 6; top: 92px; left: calc(50% + 165px); transform: translateX(-50%); min-height: 44px; padding: 0 22px; border-radius: 99px; background: var(--umbra); color: var(--chalk); font-weight: 700; }
+.note { position: fixed; z-index: 12; top: 146px; left: calc(50% + 165px); transform: translateX(-50%); max-width: min(420px, 90vw); padding: 11px 20px; border-radius: 18px; background: var(--umbra); color: var(--chalk); font-weight: 600; text-align: center; }
+.area[hidden], .note[hidden] { display: none; }
+.panel .to { margin-top: 4px; font-size: .95rem; overflow-wrap: anywhere; }
+.panel .est { margin-top: 14px; font-size: .84rem; line-height: 1.35; }
+.following #locate { background: var(--sun); }
+[data-when=live][aria-pressed=true]::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #c2185b; }
+.load .btn { display: none; }
+.load.bad .btn { display: inline-flex; }
+
 .bar { position: fixed; z-index: 10; inset: 20px 24px auto; display: flex; align-items: center; justify-content: space-between; gap: 20px; pointer-events: none; }
 .bar > * { pointer-events: auto; }
 .find { position: relative; width: min(380px, 60vw); }
@@ -20,7 +43,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .find li[aria-selected=true], .find li:hover { background: var(--lilac); }
 .find li.msg { cursor: default; background: none; }
 
-.panel { position: fixed; z-index: 5; left: 24px; top: 92px; width: 344px; padding: 26px 28px 28px; background: var(--umbra); color: var(--lilac); border-radius: 26px; }
+.panel { position: fixed; z-index: 5; left: 24px; top: 92px; width: 344px; padding: 26px 28px 28px; background: var(--umbra); color: var(--lilac); border-radius: 26px; max-height: calc(100dvh - 104px); overflow: auto; scrollbar-width: none; }
 .panel h1 { font-size: 1.1rem; font-stretch: 115%; line-height: 1.15; color: var(--chalk); overflow-wrap: anywhere; }
 .score { display: flex; align-items: flex-end; gap: 10px; margin: 18px 0 20px; }
 .score .num { font: 800 6.6rem/.74 Anybody; font-stretch: 85%; letter-spacing: -.05em; color: var(--sun); }
@@ -64,11 +87,16 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; bord
 
 @media (max-width: 860px) {
   .bar { inset: 12px 14px auto; }
+  .area, .note { left: 50%; }
+  .area { top: 92px; }
+  .panel .to { display: none; }
+  .panel .est { grid-column: 1 / -1; margin: 0 0 4px; font-size: .78rem; }
+  .spot { height: 28px; font-size: .78rem; }
   .find input { height: 46px; }
   .find input { padding-right: 52px; }
   .find button { top: 1px; right: 1px; }
-  .panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 212px; padding: 14px 18px 8px; border-radius: 20px; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 18px; align-items: center; }
-  .panel h1 { grid-column: 1; font-size: .95rem; align-self: center; }
+  .panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 212px; padding: 14px 18px 8px; border-radius: 20px; display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 18px; align-items: center; }
+  .panel h1 { grid-column: 1; font-size: .95rem; font-stretch: 78%; align-self: center; }
   .when { margin: 0; grid-column: 2; grid-row: 1; font-size: .9rem; }
   .score { margin: 4px 0 0; display: block; }
   .panel dl dd { font-size: .78rem; }

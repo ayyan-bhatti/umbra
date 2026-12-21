@@ -13,7 +13,9 @@
 </head>
 <body>
 <canvas id="map" aria-label="3D map of the neighbourhood"></canvas>
+<div id="labels"></div>
 <div id="pins">
+  <span class="me" id="me" hidden role="img" aria-label="You are here"></span>
   <button class="pin" id="pin-a" hidden aria-label="Start. Drag to move, or use arrow keys.">A</button>
   <button class="pin" id="pin-b" hidden aria-label="Destination. Drag to move, or use arrow keys.">B</button>
 </div>
@@ -22,7 +24,7 @@
   <a class="mark" href="/">Umbra</a>
   <form class="find" id="find" role="search" autocomplete="off">
     <label class="sr" for="q">Search for a place</label>
-    <input id="q" name="q" type="search" placeholder="Search any city or address" role="combobox" aria-expanded="false" aria-controls="hits">
+    <input id="q" name="q" type="search" placeholder="Where to?" role="combobox" aria-expanded="false" aria-controls="hits">
     <button type="button" id="locate" aria-label="Use my location"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     <ul id="hits" role="listbox" hidden></ul>
   </form>
@@ -30,7 +32,8 @@
 
 <main class="panel" aria-live="polite">
   <h1 id="place">New York</h1>
-  <div class="score"><span class="num" id="pct">0</span><span class="of">% of your walk<br>in the shade</span></div>
+  <p class="to" id="to" hidden></p>
+  <div class="score"><span class="num" id="pct">0</span><span class="of" id="of">% of your walk<br>in the shade</span></div>
   <dl>
     <div><dt>Shady route</dt><dd id="cool">0 min</dd><span class="legs" id="legs-cool" aria-hidden="true"></span></div>
     <div><dt>Shortest route</dt><dd id="fast">0 min</dd><span class="legs" id="legs-fast" aria-hidden="true"></span></div>
@@ -38,8 +41,12 @@
   </dl>
   <label class="avoid" for="avoid"><span>How far out of your way?</span>
     <input id="avoid" type="range" min="0" max="8" step="0.5" value="3"><span class="ends"><span>Not at all</span><span>Anything for shade</span></span></label>
-  <div class="when" role="group" aria-label="Date"><button type="button" data-when="summer" aria-pressed="true">Midsummer</button><button type="button" data-when="today" aria-pressed="false">Today</button></div>
+  <div class="when" role="group" aria-label="Date"><button type="button" data-when="live" aria-pressed="false">Live</button><button type="button" data-when="today" aria-pressed="false">Today</button><button type="button" data-when="summer" aria-pressed="true">Summer</button></div>
+  <p class="est" id="est" hidden>Few heights are measured here, so shade is a rough estimate.</p>
 </main>
+
+<button class="area" id="area" type="button" hidden>Show this area</button>
+<p class="note" id="note" role="status" hidden></p>
 
 <section class="dial" aria-label="Time of day">
   <output id="now" for="sun">12:00</output>
@@ -51,8 +58,8 @@
   <div class="ends"><span id="rise"></span><span class="mid"><button type="button" id="play">Play the day</button><span class="hint">Drag the sun. Taller bars mean more shade.</span></span><span id="set"></span></div>
 </section>
 
-<div class="load" id="load" role="status"><span class="eclipse" aria-hidden="true"></span><p id="loadmsg">Raising the buildings</p></div>
-<a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap, OpenFreeMap</a>
+<div class="load" id="load" role="status"><span class="eclipse" aria-hidden="true"></span><p id="loadmsg">Raising the buildings</p><a class="btn" href="/map">Open New York instead</a></div>
+<a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap, Overture</a>
 <script type="module" src="/js/map.js"></script>
 </body>
 </html>

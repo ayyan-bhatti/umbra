@@ -16,10 +16,12 @@ Needs Node 22.13 or newer. No API keys. On Windows you can double-click `start.b
 
 ## How it works
 
-1. **Map.** `server/tiles.js` decodes OpenFreeMap vector tiles (OpenStreetMap data) into buildings and street lines, for any place on Earth.
+1. **Map.** `server/tiles.js` decodes OpenFreeMap vector tiles (OpenStreetMap data) into buildings, streets and landmarks, for any place on Earth. Where that map is sparse, `server/overture.js` adds building outlines from Overture Maps: central Faisalabad goes from 394 buildings to over 4,000.
 2. **Graph.** Tiles carry no topology, so `server/graph.js` rebuilds it: split streets where they cross, weld ends that nearly touch, keep bridges separate, keep the largest connected piece.
 3. **Shade.** `server/shade.js` rasterises buildings into a 2 m height map and ray-marches from both pavements of every street toward the sun, for every 15 minutes of daylight.
 4. **Route.** `engine/route.js` runs Dijkstra with cost = metres + avoidance x sunny metres. The same module runs on the server and in the browser.
+
+**Live.** "Use my location" follows your GPS, moves the start of the walk with you, keeps the sun at the real time, and loads the next piece of map as you near the edge. The browser rounds your position to about 100 m before asking for a map, so the exact one never leaves your device.
 
 **Why dragging is instant:** the server sends the whole day as one compact byte matrix (time steps x streets), so the browser re-routes every frame with no network calls.
 
@@ -37,9 +39,9 @@ POST /api/route
 
 ## Limits
 
-- Where OpenStreetMap has no building height, 5 m is assumed, so shade is underestimated. New York and Barcelona are the best mapped of the presets.
+- Where no building height is known, 5 or 6 m is assumed, so shade is a rough estimate. The map says so when most heights are guesses. New York and Barcelona are the best mapped of the presets.
 - Street trees and awnings are not in the data.
-- Each map covers about 1.2 km across.
+- Each map covers about 1.2 km across, so a walk has to fit inside that. Move the view and press "Show this area" for the next one.
 
 ## Design
 
