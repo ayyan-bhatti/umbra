@@ -47,6 +47,7 @@ test('routing: takes the shady detour only when asked', () => {
   const cool = route(g, 0, 1, shade, 3);
   assert.deepEqual(cool.path, [0, 2, 1]);
   assert.equal(cool.shade, 1);
+  assert.deepEqual(cool.legs, [[70, 1], [70, 1]]);
   assert.equal(nearestNode(g, 90, 5), 1);
 });
 test('routing: unreachable gives null', () => {

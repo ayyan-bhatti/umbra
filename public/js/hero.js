@@ -27,13 +27,16 @@ addEventListener('scroll', readScroll, { passive: true });
 readScroll();
 addEventListener('pointermove', (e) => { pointer = { x: e.clientX / innerWidth - .5, y: e.clientY / innerHeight - .5 }; }, { passive: true });
 
-function overlay(t) {
+const DUSK = .78; // the day ends here; after it, the shadow covers the page
+function overlay(q) {
+  const t = clamp(q / DUSK), e = clamp((q - DUSK) / .1);
+  stage.style.setProperty('--e', e * e);
   const mins = Math.round((6.5 + t * 13) * 60), noonness = Math.sin(Math.PI * t);
   clock.textContent = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
   stage.style.setProperty('--p', t);
   // Type stretches like a shadow: wide at dawn and dusk, narrow at noon.
   stage.style.setProperty('--stretch', `${lerp(106, 70, noonness)}%`);
-  const at = t < .2 ? 0 : t < .5 ? 1 : t < .78 ? 2 : 3;
+  const at = t < .24 ? 0 : t < .62 ? 1 : t < .84 ? 2 : 3;
   beats.forEach((b, i) => b.classList.toggle('on', i === at));
 }
 
@@ -111,7 +114,7 @@ if (renderer) {
     const age = (now - t0) / 1600;
     if (!risen) { rise(Math.min(age, 1.2)); risen = age > 1.2; }
     smooth = lerp(smooth, p, .09);
-    const t = smooth, a = lerp(-1.18, 1.18, t); // the sun's path, tilted so midday light still comes from the front
+    const t = clamp(smooth / DUSK), a = lerp(-1.18, 1.18, t); // the sun's path, tilted so midday light still comes from the front
     sun.position.set(Math.sin(a) * 54, Math.cos(a) * 46 + 14, 20 + 10 * Math.cos(a));
     ramp(LIGHT, t, sun.color);
     sun.intensity = lerp(3.2, 2.9, Math.sin(Math.PI * t));
@@ -130,7 +133,7 @@ if (renderer) {
     curve.getPointAt(w, walker.position);
     walker.position.y = .26;
     tube.geometry.setDrawRange(0, Math.floor(tubeCount * w / 18) * 18);
-    overlay(t);
+    overlay(smooth);
     renderer.render(scene, camera);
   });
 } else {

@@ -23,6 +23,10 @@ Needs Node 22.13 or newer. No API keys. On Windows you can double-click `start.b
 
 **Why dragging is instant:** the server sends the whole day as one compact byte matrix (time steps x streets), so the browser re-routes every frame with no network calls.
 
+## Deploy
+
+Works on Vercel as is: `vercel.json` builds the static files with `npm run build` and serves `/api/*` from one function, `api/index.js`. Set the project's Root Directory to the repository root, not `public`.
+
 ## API
 
 ```

@@ -2,11 +2,13 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import * as pbf from 'pbf';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 const Reader = pbf.PbfReader || pbf.default;
 const Z = 14, N = 2 ** Z, EXTENT = 4096;
-const CACHE = path.resolve(import.meta.dirname, '../data/tiles');
+// Serverless hosts only allow writes to the temp folder.
+const CACHE = process.env.VERCEL ? path.join(os.tmpdir(), 'umbra-tiles') : path.resolve(import.meta.dirname, '../data/tiles');
 const WALKABLE = new Set(['trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'path', 'track']);
 const NOT_WALKABLE = new Set(['platform', 'corridor', 'cycleway']);
 let template;

@@ -23,6 +23,7 @@ export class City {
     Object.assign(this.controls, { enableDamping: true, dampingFactor: .09, maxPolarAngle: 1.2, minDistance: 250, maxDistance: 2600, zoomToCursor: true });
     this.listeners = [];
     this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('start', () => { this.flying = null; });
 
     this.sun = new THREE.DirectionalLight('#fff', 2.6);
     this.sun.castShadow = true;
@@ -43,11 +44,26 @@ export class City {
 
     addEventListener('resize', () => this.resize());
     this.resize();
-    const tick = () => { requestAnimationFrame(tick); this.controls.update(); if (this.dirty) { this.dirty = false; this.renderer.render(this.scene, this.camera); this.listeners.forEach((f) => f()); } };
+    const tick = () => { requestAnimationFrame(tick); this.fly(); this.controls.update(); if (this.dirty) { this.dirty = false; this.renderer.render(this.scene, this.camera); this.listeners.forEach((f) => f()); } };
     tick();
   }
 
   draw() { this.dirty = true; }
+
+  /** Opening move: the buildings grow out of the ground while the camera settles. Grabbing the map ends the camera part. */
+  arrive() {
+    this.growing = performance.now();
+    this.flying = this.camera.position.clone();
+    this.world.scale.y = .01;
+  }
+  fly() {
+    if (!this.growing) return;
+    const k = Math.min(1, (performance.now() - this.growing) / 2000), e = 1 - (1 - k) ** 4;
+    this.world.scale.y = Math.max(.01, e);
+    if (this.flying) this.camera.position.copy(this.flying).multiplyScalar(1 + .45 * (1 - e));
+    if (k === 1) this.growing = this.flying = null;
+    this.draw();
+  }
   onDraw(f) { this.listeners.push(f); }
 
   resize() {
@@ -102,8 +118,10 @@ export class City {
     roads.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     add([roads], lambert('#cabfe4', { side: THREE.DoubleSide }));
 
+    this.growing = this.flying = null;
+    this.world.scale.y = 1;
     this.controls.target.set(0, 0, 0);
-    const k = innerWidth > 860 ? 1 : 1.75;
+    const k = innerWidth > 860 ? 1 : 2.1;
     this.camera.position.set(-230 * k, 1330 * k, 1130 * k);
     this.draw();
   }

@@ -20,49 +20,57 @@
     <div class="stage" id="stage">
       <canvas id="hero" aria-hidden="true"></canvas>
       <div class="beat on">
-        <h1>Walk on the dark side of the street.</h1>
+        <h1 data-split>Walk on the dark side of the street.</h1>
         <div class="row"><a class="btn" href="/map">Find some shade</a><p>Umbra plans the coolest way to walk somewhere, by working out where every shadow in the city will fall.</p></div>
       </div>
       <div class="beat"><p class="say">At noon, the shadows hide under the buildings.</p></div>
       <div class="beat"><p class="say">By evening, they've covered half the road.</p></div>
       <div class="beat"><p class="say">So the best route depends on when you leave.</p><div class="row"><a class="btn" href="/map">Plan a walk</a></div></div>
+      <div class="wipe" aria-hidden="true"></div>
       <div class="clock" aria-hidden="true"><span id="time">06:30</span><span class="line"><span class="orb"></span></span><span>19:30</span></div>
     </div>
   </section>
 
-  <section class="why on-dark">
-    <h2>Heat kills about 489,000 people a year.</h2>
+  <section class="why on-dark" id="why" data-dark>
+    <h2 data-split>Heat kills about 489,000 people a year.</h2>
     <div class="cols"><p>That is the <a href="https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health">World Health Organization's estimate</a> for 2000 to 2019. The simplest protection we have is standing in the shade, and no one's directions tell you where it is.</p></div>
   </section>
 
   <section class="proof" id="proof">
-    <h2>One extra minute. Nine fewer in the sun.</h2>
-    <p>The same walk across Midtown Manhattan, at noon on 15 July. Dark is shade, yellow is full sun.</p>
-    <div class="walks">
-      <div class="walk"><div class="head"><span>Shortest route</span><span>18.1 min</span></div><div class="strip" style="--w:33%"><i><b>33%</b></i></div></div>
-      <div class="walk"><div class="head"><span>Umbra's route</span><span>19.1 min</span></div><div class="strip" style="--w:85%"><i><b>85%</b></i></div></div>
+    <div class="pin-stage">
+      <div class="lead"><h2>One extra minute. Nine fewer in the sun.</h2>
+      <p>Two people cross Midtown Manhattan at noon on 15 July. Yellow is full sun, dark is shade, block by block. Keep scrolling to walk with them.</p></div>
+      <div class="walks" id="walks">
+        <div class="walk"><div class="head"><span>Shortest<span class="xs"> route</span>, 18.1 min</span><span class="tally"><b>12.1</b> min in the sun</span></div><div class="strip"><canvas role="img" aria-label="Shortest route: 33% shade"></canvas><i></i></div></div>
+        <div class="walk"><div class="head"><span>Umbra<span class="xs">'s route</span>, 19.1 min</span><span class="tally"><b>2.8</b> min in the sun</span></div><div class="strip"><canvas role="img" aria-label="Umbra's route: 85% shade"></canvas><i></i></div></div>
+      </div>
     </div>
   </section>
 
   <section class="street" id="street">
-    <div class="txt"><h2>Cross the road. Drop the sun.</h2><p>Move the sun and watch who gets shade. Umbra does this for every pavement in the neighbourhood, every 15 minutes of the day, then finds your way through.</p></div>
-    <svg viewBox="0 0 1440 620" role="img" aria-label="A street with two buildings. Moving the sun changes which pavement is in shade.">
-      <defs><clipPath id="roadclip"><rect x="340" y="0" width="760" height="620"/></clipPath></defs>
-      <circle id="s-sun" r="46" fill="#ffd21f"/>
-      <rect x="0" y="560" width="1440" height="60" fill="#dad3ec"/>
-      <polygon id="s-shade" fill="#24123f" opacity=".32" clip-path="url(#roadclip)"/>
-      <g id="s-b"></g>
-      <g id="s-p1"></g><g id="s-p2"></g>
-    </svg>
+    <div class="txt"><h2>Cross the road. Drop the sun.</h2><p>Drag the sun and watch who gets shade. Umbra does this for every pavement in the neighbourhood, every 15 minutes of the day, then finds your way through.</p></div>
+    <div class="scene">
+      <svg viewBox="0 0 1440 620" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs><clipPath id="roadclip"><rect x="340" y="0" width="760" height="620"/></clipPath></defs>
+        <circle id="s-glow" r="120" fill="#ffd21f" opacity=".22"/><circle id="s-sun" r="52" fill="#ffd21f"/>
+        <rect x="0" y="560" width="1440" height="60" fill="#dad3ec"/>
+        <polygon id="s-shade" fill="#24123f" opacity=".32" clip-path="url(#roadclip)"/>
+        <g id="s-b"></g><polygon id="s-wall" fill="#0f0620" opacity=".55"/>
+        <g id="s-p1"></g><g id="s-p2"></g>
+      </svg>
+      <input id="s-range" type="range" min="40" max="1400" value="330" aria-label="Position of the sun">
+    </div>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
   </section>
 
-  <section class="cities"><h2>Pick a city, or search for your own</h2><ul id="cities"></ul></section>
+  <section class="cities"><div class="cap"><h2>Where the sun is right now</h2><p>Pick a city, or <a href="/map">search for your own</a>.</p></div><ul id="cities"></ul></section>
 </main>
 
-<footer class="on-dark">
+<footer class="on-dark" id="foot" data-dark>
   <p class="big">Leave the sun to the buildings.</p>
   <a class="btn" href="/map">Open the map</a>
   <small>Streets and buildings from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, through OpenFreeMap. Building heights are missing in some places, so shade there is an estimate. Street trees and awnings aren't mapped, so the real walk is often shadier.</small>
+  <div class="eclipse" id="eclipse" aria-hidden="true"><span class="disc"></span><span class="word">Umbra</span></div>
 </footer>
 <script type="module" src="/js/hero.js"></script>
 <script type="module" src="/js/home.js"></script>

@@ -24,6 +24,7 @@ async function api(url) {
 let trip = 0; // guards against a slow city arriving after a newer one
 async function go(lat, lon, name) {
   const id = ++trip;
+  stop();
   busy(`Raising the buildings of ${name}`);
   try {
     const area = await (await api(`/api/area?lat=${lat}&lon=${lon}`)).json();
@@ -44,6 +45,7 @@ async function go(lat, lon, name) {
     setTime((720 - S.steps[0]) / 15);
     $('pin-a').hidden = $('pin-b').hidden = false;
     loadEl.className = 'load done';
+    if (!still) city.arrive();
     sweep();
     api(`/api/weather?lat=${lat}&lon=${lon}`).then((r) => r.json()).then((w) => { if (id === trip) { S.weather = w; paint(); } }).catch(() => {});
   } catch (e) {
@@ -84,6 +86,18 @@ function stroll() {
   requestAnimationFrame(f);
 }
 
+// A walk as a bar: yellow where it is sunny, violet where it is shaded. Both bars share one scale.
+function legBar(el, r, longest) {
+  const stops = [];
+  let at = 0;
+  for (const [m, shade] of r.legs) for (const [d, c] of [[m * shade, '#7f69b3'], [m * (1 - shade), '#ffd21f']]) {
+    if (d <= 0) continue;
+    stops.push(`${c} ${(at / r.metres * 100).toFixed(2)}% ${((at += d) / r.metres * 100).toFixed(2)}%`);
+  }
+  el.style.width = `${r.metres / longest * 100}%`;
+  el.style.background = stops.length ? `linear-gradient(90deg, ${stops.join()})` : 'none';
+}
+
 const pts = (r) => r && r.path.map((n) => [S.g.nodes[2 * n], S.g.nodes[2 * n + 1]]);
 let queued = false;
 function plan() { // at most one route calculation per frame
@@ -107,6 +121,9 @@ function paint() {
   const extra = (S.cool.minutes - S.fast.minutes) * 60;
   $('cool').textContent = `${mins(S.cool.minutes)}${extra >= 1 ? ` (+${extra < 90 ? `${Math.round(extra)} sec` : mins(extra / 60)})` : ''}`;
   $('fast').textContent = `${mins(S.fast.minutes)} (${Math.round(S.fast.shade * 100)}% shade)`;
+  const longest = Math.max(S.cool.metres, S.fast.metres);
+  legBar($('legs-cool'), S.cool, longest);
+  legBar($('legs-fast'), S.fast, longest);
   $('sunmin').textContent = mins(S.cool.sunMinutes);
   const m = minutesNow(), feels = S.when === 'today' && S.weather?.feels?.[Math.floor(m / 60)];
   const label = clockText(m) + (Number.isFinite(feels) ? `, feels ${Math.round(feels)}°C` : '');
@@ -121,6 +138,25 @@ function setTime(t) {
   city.setSun(sunPosition(localToUtc(S.dates[S.when], minutesNow(), S.area.tz), S.area.lat, S.area.lon), S.t / (S.steps.length - 1));
   plan();
 }
+
+// Play: sunrise to sunset in twelve seconds. Touching the sun stops it.
+let playing = 0;
+function stop() { if (playing) { cancelAnimationFrame(playing); playing = 0; $('play').textContent = 'Play the day'; } }
+$('play').addEventListener('click', () => {
+  if (playing) return stop();
+  if (!S.bytes) return;
+  sweeping++; strolling++;
+  city.walk(1);
+  $('play').textContent = 'Pause';
+  const n = S.steps.length - 1, from = S.t >= n - .5 ? 0 : S.t, t0 = performance.now();
+  const f = (now) => {
+    const t = from + Math.max(0, now - t0) / 12000 * n;
+    playing = requestAnimationFrame(f);
+    setTime(t);
+    if (t >= n) stop();
+  };
+  playing = requestAnimationFrame(f);
+});
 
 // The bars: how shady the best route is at every step of the day. Recomputed when the walk changes, spread over frames.
 let barJob = 0;
@@ -161,10 +197,11 @@ function drawBars() {
 addEventListener('resize', drawBars);
 const walkChanged = () => { strolling++; city.walk(1); plan(); clearTimeout(walkChanged.t); walkChanged.t = setTimeout(computeBars, 120); };
 
-$('sun').addEventListener('input', (e) => { if (!S.steps) return; sweeping++; strolling++; city.walk(1); setTime(+e.target.value); });
+$('sun').addEventListener('input', (e) => { if (!S.steps) return; stop(); sweeping++; strolling++; city.walk(1); setTime(+e.target.value); });
 $('avoid').addEventListener('input', (e) => { S.avoid = +e.target.value; walkChanged(); });
 document.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', async () => {
   if (S.when === b.dataset.when || !S.area) return;
+  stop();
   const prev = S.when, clock = minutesNow();
   S.when = b.dataset.when;
   sweeping++;
@@ -249,6 +286,21 @@ async function look(open) {
 }
 q.addEventListener('input', () => { asked++; clearTimeout(timer); timer = setTimeout(look, 350); });
 q.addEventListener('blur', close);
+// An empty search offers the best-mapped cities.
+let presets;
+q.addEventListener('focus', async () => {
+  if (q.value.trim()) return;
+  try { presets ??= await (await api('/api/cities')).json(); } catch { return; }
+  if (document.activeElement === q && !q.value.trim()) show(presets);
+});
+$('locate').addEventListener('click', () => {
+  if (!navigator.geolocation) return show([], 'This browser cannot share your location.');
+  show([], 'Finding you');
+  navigator.geolocation.getCurrentPosition(
+    ({ coords: c }) => { close(); go(+c.latitude.toFixed(4), +c.longitude.toFixed(4), 'Your spot'); },
+    () => show([], 'Your location is not available. Search for a place instead.'),
+    { timeout: 10000, maximumAge: 60000 });
+});
 q.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') close();
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && results.length && !hits.hidden) {
