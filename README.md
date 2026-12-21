@@ -21,7 +21,9 @@ Needs Node 22.13 or newer. No API keys. On Windows you can double-click `start.b
 3. **Shade.** `server/shade.js` rasterises buildings into a 2 m height map and ray-marches from both pavements of every street toward the sun, for every 15 minutes of daylight.
 4. **Route.** `engine/route.js` runs Dijkstra with cost = metres + avoidance x sunny metres. The same module runs on the server and in the browser.
 
-**Live.** "Use my location" follows your GPS, moves the start of the walk with you, keeps the sun at the real time, and loads the next piece of map as you near the edge. The browser rounds your position to about 100 m before asking for a map, so the exact one never leaves your device.
+**Live.** "Use my location" follows your GPS, moves the start of the walk with you, keeps the sun at the real time, and loads the next piece of map as you near the edge. The browser rounds your position to about 100 m before asking for a map, so Umbra's server never gets the exact one. Without permission it opens your approximate city.
+
+**Search.** OpenStreetMap first, then Overture's business listings, then the neighbourhood. Pasted coordinates work too. "Open in Google Maps" sends the shady route there as a plain link, with its corners as waypoints.
 
 **Why dragging is instant:** the server sends the whole day as one compact byte matrix (time steps x streets), so the browser re-routes every frame with no network calls.
 

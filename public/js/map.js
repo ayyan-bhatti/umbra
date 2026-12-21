@@ -1,5 +1,6 @@
 import { City } from './city.js';
 import { sunPosition, localToUtc, tzOffset } from '/engine/sun.js';
+import { directionsUrl, searchUrl } from './handoff.js';
 import { prepare, nearestNode, route, shadeAt } from '/engine/route.js';
 
 const $ = (id) => document.getElementById(id);
@@ -65,11 +66,12 @@ async function go(lat, lon, name, opts = {}) {
     $('est').hidden = area.guessed < .5;
     document.title = `${title} in the shade | Umbra`;
     // Your own position never goes into the address bar, where it could be shared by accident.
-    history.replaceState(null, '', S.follow ? '?here=1' : `?${new URLSearchParams({ lat, lon, name: title })}`);
+    history.replaceState(null, '', S.follow || opts.rough ? location.pathname : `?${new URLSearchParams({ lat, lon, place: title })}`);
     city.load(area, shift);
     makeLabels();
     $('area').hidden = true;
     if (S.when === 'live') liveTime(); else setTime((clock - S.steps[0]) / 15);
+    if (opts.me) S.me = toLocal(...opts.me);
     $('pin-a').hidden = !!S.follow;
     $('pin-b').hidden = false;
     loadEl.className = 'load done';
@@ -166,7 +168,7 @@ function plan() { // at most one route calculation per frame
     const shade = S.night ? () => 1 : shadeAt(S.bytes, S.g.m, S.t);
     S.fast = route(S.g, S.a, S.b, shade, 0);
     S.cool = route(S.g, S.a, S.b, shade, S.avoid);
-    const same = S.fast && S.cool && S.fast.path.join() === S.cool.path.join();
+    const same = S.same = S.fast && S.cool && S.fast.path.join() === S.cool.path.join();
     city.setRoutes(pts(S.cool), same ? null : pts(S.fast));
     paint();
   });
@@ -181,7 +183,7 @@ function paint() {
   $('to').hidden = !S.goal;
   const extra = (S.cool.minutes - S.fast.minutes) * 60;
   $('cool').textContent = `${mins(S.cool.minutes)}${extra >= 1 ? ` (+${extra < 90 ? `${Math.round(extra)} sec` : mins(extra / 60)})` : ''}`;
-  $('fast').textContent = `${mins(S.fast.minutes)} (${Math.round(S.fast.shade * 100)}% shade)`;
+  $('fast').textContent = S.same ? 'Same route' : `${mins(S.fast.minutes)} (${Math.round(S.fast.shade * 100)}% shade)`;
   const longest = Math.max(S.cool.metres, S.fast.metres);
   legBar($('legs-cool'), S.cool, longest);
   legBar($('legs-fast'), S.fast, longest);
@@ -255,7 +257,8 @@ function drawBars() {
   });
   const u = S.t / (n - 1), px = pad + S.t * gap, py = 22 + (2 * u - 1) ** 2 * (h - 50);
   $('disc').style.transform = `translate(${px}px, ${py}px)`;
-  document.querySelector('.dial').style.setProperty('--x', `${px + 26}px`);
+  const half = $('now').offsetWidth / 2, dial = document.querySelector('.dial'); // keep the label on screen at sunrise and sunset
+  dial.style.setProperty('--x', `${Math.min(dial.clientWidth - half, Math.max(half, px + 26))}px`);
 }
 addEventListener('resize', drawBars);
 const walkChanged = () => { strolling++; city.walk(1); plan(); clearTimeout(walkChanged.t); walkChanged.t = setTimeout(computeBars, 120); };
@@ -381,6 +384,12 @@ function placeLabels() {
   }
 }
 
+$('gmaps').addEventListener('click', (e) => {
+  const line = pts(S.cool);
+  if (!line || line.length < 2) { e.preventDefault(); return note('Pick a destination first.'); }
+  e.currentTarget.href = directionsUrl(line, toGeo, matchMedia('(pointer: coarse)').matches);
+});
+
 /** Set the destination to a point on the loaded map. */
 function walkTo(at, name = '') {
   S.b = nearestNode(S.g, ...at);
@@ -402,7 +411,16 @@ $('map').addEventListener('pointerup', (e) => {
 });
 
 // Follow me: the start of the walk is wherever you are.
-const EDGE = 380; // metres from the centre before the next piece of map is fetched
+const SPAN = 1080; // metres: the furthest apart two points can be, on either axis, and still share one map
+/** Where to centre a map holding you and, if it is near enough, your destination. Rounded to about 100 m, so the
+    server learns the neighbourhood and your exact position stays in this browser. */
+function centreFor([lat, lon], goal) {
+  if (goal) {
+    const dy = (goal.geo[0] - lat) * K, dx = (goal.geo[1] - lon) * K * Math.cos(lat * Math.PI / 180);
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= SPAN) { lat = (lat + goal.geo[0]) / 2; lon = (lon + goal.geo[1]) / 2; }
+  }
+  return [+lat.toFixed(3), +lon.toFixed(3)];
+}
 let watch = null, moving = false;
 function unfollow() {
   if (watch !== null) navigator.geolocation.clearWatch(watch);
@@ -417,19 +435,20 @@ function follow() {
   S.follow = true;
   S.panned = false;
   document.body.classList.add('following');
-  if (S.area) note('Finding you'); else busy('Finding you');
+  if (S.area) note('Finding you'); else { busy('Finding you'); loadEl.className = 'load ask'; }
   let first = true;
   watch = navigator.geolocation.watchPosition(async ({ coords: c }) => {
     if (!S.follow || moving) return;
     const me = [c.latitude, c.longitude], fresh = first || !S.area;
-    const far = fresh || Math.hypot(...toLocal(...me)) > EDGE;
+    S.geo = me;
+    clearTimeout(waiting);
+    const far = fresh || !inside(toLocal(...me), -30);
     if (far) {
       moving = true;
       first = false;
       if (fresh) { S.when = 'live'; showWhen(); }
       const goal = !fresh && S.goalGeo ? { geo: S.goalGeo, name: S.goal } : null;
-      // Rounded to about 100 m: the server learns the neighbourhood, and your exact position stays in this browser.
-      try { await go(+me[0].toFixed(3), +me[1].toFixed(3), '', { me, goal, quiet: !fresh }); note(''); } catch { if (fresh) { unfollow(); return; } } finally { moving = false; }
+      try { await go(...centreFor(me, goal), '', { me, goal, quiet: !fresh }); note(''); } catch { if (fresh) { unfollow(); return; } } finally { moving = false; }
     }
     if (!S.follow) return;
     S.me = toLocal(...me);
@@ -443,10 +462,26 @@ function follow() {
     lost(e.code === 1 ? 'Location is turned off for this site. Allow it in your browser, or search for a place.' : 'Your location is not available right now. Search for a place instead.');
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
+/** No position yet: open the visitor's city, or New York if even that is unknown. */
+async function openRoughly(text) {
+  const w = await api('/api/where').then((r) => r.json()).catch(() => ({}));
+  if (S.area || S.geo) return;
+  S.when = 'live';
+  showWhen();
+  if (w.lat != null) await visit(w.lat, w.lon, w.city || '', { rough: true });
+  if (!S.area && !S.geo) await visit(40.7536, -73.9832, 'New York', { rough: true });
+  if (text && !S.geo) note(text);
+}
 function lost(text) {
   unfollow();
-  if (S.area) return note(text);
-  visit(40.7536, -73.9832, 'New York').then(() => note(text));
+  clearTimeout(waiting);
+  if (S.area) note(text); else openRoughly(text);
+}
+// People often miss the permission question, so do not leave them on a loading screen. A late answer still works.
+let waiting;
+function start() {
+  waiting = setTimeout(() => { if (!S.area && !S.geo) openRoughly('Allow location in your browser to start from where you are.'); }, 7000);
+  follow();
 }
 $('locate').addEventListener('click', follow);
 
@@ -454,10 +489,11 @@ $('locate').addEventListener('click', follow);
 const q = $('q'), hits = $('hits');
 let results = [], at = -1, timer, asked = 0;
 const close = () => { hits.hidden = true; q.setAttribute('aria-expanded', 'false'); at = -1; q.removeAttribute('aria-activedescendant'); };
-function show(items, msg) {
+hits.addEventListener('mousedown', (e) => e.preventDefault()); // keep the list open while something in it is clicked
+function show(items, msg, lookup) {
   results = items;
   at = -1;
-  hits.replaceChildren(...(msg ? [Object.assign(document.createElement('li'), { className: 'msg', textContent: msg })] : items.map((it, i) => {
+  hits.replaceChildren(...(msg ? [Object.assign(document.createElement('li'), { className: 'msg', textContent: msg })] : []), ...(items.map((it, i) => {
     const li = document.createElement('li'), small = document.createElement('small');
     li.id = `hit-${i}`;
     li.role = 'option';
@@ -466,6 +502,10 @@ function show(items, msg) {
     li.addEventListener('pointerdown', (e) => { e.preventDefault(); pick(i); });
     return li;
   })));
+  if (lookup) {
+    const a = Object.assign(document.createElement('a'), { href: searchUrl(lookup), target: '_blank', rel: 'noopener', textContent: 'Find it on Google Maps' });
+    hits.firstChild.append(a, 'Right-click the place there, copy its coordinates and paste them here.');
+  }
   hits.hidden = false;
   q.setAttribute('aria-expanded', 'true');
 }
@@ -477,10 +517,16 @@ function pick(i) {
   q.blur();
   const at = r.at || (S.area && toLocal(r.lat, r.lon));
   if (at && inside(at)) return walkTo(at, r.name);
+  const goal = r.spot ? { geo: [r.lat, r.lon], name: r.name } : null;
+  if (goal && S.follow && S.geo) {
+    const reach = Math.max(Math.abs(r.lat - S.geo[0]) * K, Math.abs(r.lon - S.geo[1]) * K * Math.cos(r.lat * Math.PI / 180));
+    if (reach <= SPAN) return visit(...centreFor(S.geo, goal), '', { me: S.geo, goal }); // walkable from here, on a map that holds both ends
+    note(`${r.name} is ${Math.round(reach / 1000) || 1} km away, too far for one walk. This is the area around it.`);
+  }
   unfollow();
   S.me = null;
   $('me').hidden = true;
-  visit(r.lat, r.lon, r.name);
+  visit(r.lat, r.lon, goal ? '' : r.name, { goal });
 }
 /** Landmarks on the loaded map, nearest to the start first. */
 function nearby(text = '') {
@@ -494,11 +540,14 @@ async function look(open) {
   const text = q.value.trim(), id = ++asked;
   if (text.length < 2) return close();
   try {
-    const r = await (await api(`/api/search?q=${encodeURIComponent(text)}`)).json();
+    // About 10 km of precision is enough to prefer places in your city.
+    const c = S.geo || (S.area && [S.area.lat, S.area.lon]), bias = c ? { lat: c[0].toFixed(1), lon: c[1].toFixed(1) } : {};
+    const { items: r, missing, far } = await (await api(`/api/search?${new URLSearchParams({ q: text, ...bias })}`)).json();
     if (id !== asked) return;
     r.unshift(...nearby(text));
     if (open && r.length) { results = r; return pick(0); }
-    show(r, r.length ? '' : 'No place by that name.');
+    const msg = missing && r.length ? `“${missing}” isn’t on the free map. The closest matches are below.` : far && r.length && !r[0].at ? 'Nothing by that name near you.' : r.length ? '' : 'Not on the free map.';
+    show(r, msg, msg && text);
   } catch (e) { if (id === asked) { const near = nearby(text); show(near, near.length ? '' : e.message); } }
 }
 q.addEventListener('input', () => { asked++; clearTimeout(timer); timer = setTimeout(look, 350); });
@@ -515,7 +564,7 @@ q.addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && results.length && !hits.hidden) {
     e.preventDefault();
     at = (at + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
-    [...hits.children].forEach((li, i) => li.setAttribute('aria-selected', i === at));
+    [...hits.querySelectorAll('[role=option]')].forEach((li, i) => li.setAttribute('aria-selected', i === at));
     q.setAttribute('aria-activedescendant', `hit-${at}`);
   }
 });
@@ -523,6 +572,7 @@ $('find').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(t
 
 const url = new URLSearchParams(location.search);
 const num = (k) => (url.has(k) && url.get(k) !== '' && Number.isFinite(+url.get(k)) ? +url.get(k) : null);
-if (url.has('here')) follow();
-else if (num('lat') !== null && num('lon') !== null) visit(num('lat'), num('lon'), (url.get('name') || '').slice(0, 60));
-else visit(40.7536, -73.9832, 'New York');
+// Older versions wrote the New York default into the address by themselves, so that exact one is not a choice.
+const oldDefault = url.get('name') === 'New York' && num('lat') === 40.7536;
+if (num('lat') !== null && num('lon') !== null && !oldDefault) visit(num('lat'), num('lon'), (url.get('place') || url.get('name') || '').slice(0, 60));
+else start();

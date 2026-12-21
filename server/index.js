@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import tzLookup from 'tz-lookup';
 import { createServer, listen, HttpError } from './http.js';
 import { loadArea } from './tiles.js';
+import { search } from './search.js';
 import { buildGraph } from './graph.js';
 import { heightMap, shadeDay } from './shade.js';
 import { daylightSteps, tzOffset } from '../engine/sun.js';
@@ -40,6 +41,14 @@ function coords(get) {
   if (get('lat') == null || get('lon') == null || !(Math.abs(lat) <= 80) || !(Math.abs(lon) <= 180)) throw new HttpError(400, 'lat and lon must be valid coordinates.');
   return { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
 }
+// Vercel adds these headers. They are city level at best.
+function roughly(req) {
+  const h = req?.headers || {}, lat = Number(h['x-vercel-ip-latitude'] || NaN), lon = Number(h['x-vercel-ip-longitude'] || NaN);
+  if (!(Math.abs(lat) <= 80) || !(Math.abs(lon) <= 180)) return null;
+  let city = '';
+  try { city = decodeURIComponent(h['x-vercel-ip-city'] || '').slice(0, 60); } catch { /* leave it blank */ }
+  return { lat: Math.round(lat * 1e3) / 1e3, lon: Math.round(lon * 1e3) / 1e3, city };
+}
 const today = (tz) => new Date(Date.now() + tzOffset(Date.now(), tz)).toISOString().slice(0, 10);
 function dateOf(value, tz) {
   if (!value) return today(tz);
@@ -73,16 +82,18 @@ const json = async (url) => {
 export const routes = {
   'GET /api/cities': () => CITIES.map((c) => ({ ...c, tz: tzLookup(c.lat, c.lon) })),
 
-  'GET /api/search': async ({ query }) => {
-    const q = (query.get('q') || '').trim().slice(0, 100);
-    if (q.length < 2) return [];
-    return searches(q.toLowerCase(), async () => {
-      const r = await json(`https://photon.komoot.io/api/?limit=6&lang=en&q=${encodeURIComponent(q)}`).catch(() => { throw new HttpError(502, 'Place search is not answering. Pick a city from the list.'); });
-      return r.features.map(({ properties: p, geometry: { coordinates: [lon, lat] } }) => ({
-        name: p.name || p.street || p.city, area: [...new Set([p.city, p.state, p.country])].filter((x) => x && x !== p.name).join(', '), lat, lon,
-      })).filter((x) => x.name);
-    });
+  'GET /api/search': async ({ query, req }) => {
+    const q = (query.get('q') || '').trim().slice(0, 500);
+    if (q.length < 2) return { items: [], missing: '' };
+    const near = query.get('lat') ? coords((k) => query.get(k)) : roughly(req);
+    return searches(`${q.toLowerCase()}|${near ? `${near.lat.toFixed(1)},${near.lon.toFixed(1)}` : ''}`, () => search(q, near).catch((e) => {
+      console.error('search:', e.message);
+      throw new HttpError(502, 'Place search is not answering. Pick a city from the list.');
+    }));
   },
+
+  // The visitor's city, going by their network address. Used only when they have not shared a location.
+  'GET /api/where': ({ req }) => roughly(req) || {},
 
   'GET /api/area': async ({ query }) => {
     const { raw, graph, ...a } = await getArea(coords((k) => query.get(k)));
