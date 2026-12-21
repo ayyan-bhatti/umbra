@@ -77,7 +77,8 @@ export class City {
     this.draw();
   }
 
-  load(area) {
+  /** shift: [x, y] metres from the old centre to the new one, to keep the view still when the map moves under it. */
+  load(area, shift) {
     this.world.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     this.world.clear();
     const add = (geos, material, cast) => {
@@ -120,6 +121,10 @@ export class City {
 
     this.growing = this.flying = null;
     this.world.scale.y = 1;
+    if (shift) {
+      for (const v of [this.controls.target, this.camera.position]) { v.x -= shift[0]; v.z += shift[1]; }
+      return this.draw();
+    }
     this.controls.target.set(0, 0, 0);
     const k = innerWidth > 860 ? 1 : 2.1;
     this.camera.position.set(-230 * k, 1330 * k, 1130 * k);
@@ -133,6 +138,26 @@ export class City {
     this.sun.color.set('#fff6dc').lerp(new THREE.Color(t < .5 ? '#ffc09a' : '#ff9d84'), low);
     this.sun.intensity = 2.7 - low * .7;
     this.bg.set('#dad3ec').lerp(new THREE.Color(t < .5 ? '#d0bbe0' : '#bda6d6'), low);
+    this.draw();
+  }
+
+  /** After sunset: one even, dim light and no shadows. */
+  setNight() {
+    this.sun.position.set(0, 2000, 0);
+    this.sun.color.set('#8f7fd6');
+    this.sun.intensity = .5;
+    this.bg.set('#54427f');
+    this.draw();
+  }
+
+  /** Where the middle of the view is, in metres from the centre of the loaded map. */
+  get looking() { return [this.controls.target.x, -this.controls.target.z]; }
+
+  lookAt([x, y]) {
+    const t = this.controls.target, dx = x - t.x, dz = -y - t.z;
+    t.x += dx; t.z += dz;
+    this.camera.position.x += dx; this.camera.position.z += dz;
+    this.flying = null;
     this.draw();
   }
 

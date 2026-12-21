@@ -31,6 +31,8 @@ function lru(max) {
     return v;
   };
 }
+// The same for everyone, so a CDN can keep it. Browsers still ask each time.
+const SHARED = { 'Cache-Control': 'public, max-age=0, s-maxage=86400' };
 const areas = lru(12), days = lru(24), searches = lru(200), forecasts = lru(50);
 
 function coords(get) {
@@ -85,14 +87,15 @@ export const routes = {
   'GET /api/area': async ({ query }) => {
     const { raw, graph, ...a } = await getArea(coords((k) => query.get(k)));
     const inner = (r) => r.some(([x, y]) => Math.abs(x) < RADIUS + 120 && Math.abs(y) < RADIUS + 120);
-    return { lat: a.lat, lon: a.lon, tz: a.tz, date: today(a.tz), radius: RADIUS, buildings: raw.buildings.filter((b) => inner(b.rings[0])), green: raw.green, wood: raw.wood, water: raw.water, graph };
+    const value = { lat: a.lat, lon: a.lon, tz: a.tz, name: raw.name, guessed: raw.guessed, radius: RADIUS, places: raw.places, streets: raw.streets, buildings: raw.buildings.filter((b) => inner(b.rings[0])), green: raw.green, wood: raw.wood, water: raw.water, graph };
+    return { raw: Buffer.from(JSON.stringify(value)), type: 'application/json', headers: SHARED };
   },
 
   // Binary: one byte of shade per street segment per 15-minute step. The step times travel in a header.
   'GET /api/shade': async ({ query }) => {
     const area = await getArea(coords((k) => query.get(k)));
     const { steps, bytes } = await getDay(area, dateOf(query.get('date'), area.tz));
-    return { raw: Buffer.from(bytes.buffer), type: 'application/octet-stream', headers: { 'X-Steps': steps.join(',') } };
+    return { raw: Buffer.from(bytes.buffer), type: 'application/octet-stream', headers: { 'X-Steps': steps.join(','), ...(query.get('date') ? SHARED : {}) } };
   },
 
   'GET /api/weather': async ({ query }) => {

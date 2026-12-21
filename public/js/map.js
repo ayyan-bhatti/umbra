@@ -1,5 +1,5 @@
 import { City } from './city.js';
-import { sunPosition, localToUtc } from '/engine/sun.js';
+import { sunPosition, localToUtc, tzOffset } from '/engine/sun.js';
 import { prepare, nearestNode, route, shadeAt } from '/engine/route.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,23 @@ try { city = new City($('map')); } catch (e) { fail('Umbra needs WebGL to draw t
 
 const S = { a: 0, b: 0, t: 0, avoid: 3, when: 'summer' }; // t: position within the daylight steps
 const clockText = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-const minutesNow = () => S.steps[0] + S.t * 15;
+const minutesNow = () => (S.night ? S.clock : S.steps[0] + S.t * 15);
+
+// Metres east and north of the loaded map's centre, and back.
+const K = 111320, kx = () => K * Math.cos(S.area.lat * Math.PI / 180);
+const toLocal = (lat, lon) => [(lon - S.area.lon) * kx(), (lat - S.area.lat) * K];
+const toGeo = ([x, y]) => [S.area.lat + y / K, S.area.lon + x / kx()];
+const nodeAt = (n) => [S.g.nodes[2 * n], S.g.nodes[2 * n + 1]];
+const inside = ([x, y], pad = 0) => Math.max(Math.abs(x), Math.abs(y)) <= S.area.radius + pad;
+const wallClock = (tz) => new Date(Date.now() + tzOffset(Date.now(), tz)).toISOString(); // local time, dressed as ISO
+
+let noteTimer;
+function note(text) {
+  $('note').textContent = text;
+  $('note').hidden = !text;
+  clearTimeout(noteTimer);
+  if (text) noteTimer = setTimeout(() => { $('note').hidden = true; }, 6000);
+}
 
 async function api(url) {
   const r = await fetch(url);
@@ -22,48 +38,90 @@ async function api(url) {
 }
 
 let trip = 0; // guards against a slow city arriving after a newer one
-async function go(lat, lon, name) {
-  const id = ++trip;
+/** opts.me: exact [lat, lon] to start from. opts.goal: { geo, name } to walk to. opts.quiet: swap the map without a loading screen. */
+async function go(lat, lon, name, opts = {}) {
+  const id = ++trip, before = S.area;
   stop();
-  busy(`Raising the buildings of ${name}`);
+  if (!opts.quiet) busy(name ? `Raising the buildings of ${name}` : 'Raising the buildings');
   try {
     const area = await (await api(`/api/area?lat=${lat}&lon=${lon}`)).json();
     if (id !== trip) return;
-    Object.assign(S, { area, g: prepare(area.graph), weather: null });
-    const year = area.date.slice(0, 4);
-    S.dates = { today: area.date, summer: area.lat >= 0 ? `${year}-06-21` : `${year}-12-21` };
-    const k = innerWidth > 860 ? 1 : .5; // keep both pins on a narrow screen
-    S.a = nearestNode(S.g, -340 * k, -250 * k);
-    S.b = nearestNode(S.g, 360 * k, 300 * k);
-    $('place').textContent = name;
-    document.title = `${name} in the shade | Umbra`;
-    history.replaceState(null, '', `?${new URLSearchParams({ lat, lon, name })}`);
-    busy('Working out every shadow of the day');
-    await loadShade(id);
+    const date = wallClock(area.tz).slice(0, 10), year = date.slice(0, 4);
+    const dates = { today: date, live: date, summer: area.lat >= 0 ? `${year}-06-21` : `${year}-12-21` };
+    if (!opts.quiet) busy('Working out every shadow of the day');
+    const day = await getShade(area, dates[S.when]);
     if (id !== trip) return;
-    city.load(area);
-    setTime((720 - S.steps[0]) / 15);
-    $('pin-a').hidden = $('pin-b').hidden = false;
+    const shift = opts.quiet && before ? toLocal(area.lat, area.lon) : null;
+    const clock = S.steps ? minutesNow() : 720;
+    Object.assign(S, { area, g: prepare(area.graph), dates, weather: null, night: false, bars: null });
+    useDay(day);
+    const k = innerWidth > 860 ? 1 : .5; // keep both pins on a narrow screen
+    S.a = opts.me ? nearestNode(S.g, ...toLocal(...opts.me)) : nearestNode(S.g, -340 * k, -250 * k);
+    if (opts.goal) { S.b = nearestNode(S.g, ...toLocal(...opts.goal.geo)); S.goal = opts.goal.name; }
+    else { S.b = nearestNode(S.g, 360 * k, 300 * k); S.goal = ''; }
+    S.goalGeo = opts.goal?.geo || null; // the true spot, which may lie beyond this piece of map
+    const title = name || area.name || 'This area';
+    $('place').textContent = title;
+    $('est').hidden = area.guessed < .5;
+    document.title = `${title} in the shade | Umbra`;
+    // Your own position never goes into the address bar, where it could be shared by accident.
+    history.replaceState(null, '', S.follow ? '?here=1' : `?${new URLSearchParams({ lat, lon, name: title })}`);
+    city.load(area, shift);
+    makeLabels();
+    $('area').hidden = true;
+    if (S.when === 'live') liveTime(); else setTime((clock - S.steps[0]) / 15);
+    $('pin-a').hidden = !!S.follow;
+    $('pin-b').hidden = false;
     loadEl.className = 'load done';
-    if (!still) city.arrive();
-    sweep();
+    if (!opts.quiet && !still) city.arrive();
+    if (!opts.quiet && S.when !== 'live') sweep();
+    computeBars();
     api(`/api/weather?lat=${lat}&lon=${lon}`).then((r) => r.json()).then((w) => { if (id === trip) { S.weather = w; paint(); } }).catch(() => {});
   } catch (e) {
-    if (id === trip) fail(e.message);
+    if (id !== trip) return;
+    // If there is already a map to look at, keep it and say what went wrong.
+    if (before) { loadEl.className = 'load done'; note(e.message); } else fail(e.message);
+    throw e;
   }
 }
+const visit = (...a) => go(...a).catch(() => {});
 
-async function loadShade(id = trip) {
-  const { lat, lon } = S.area, when = S.when;
-  const r = await api(`/api/shade?lat=${lat}&lon=${lon}&date=${S.dates[when]}`);
-  const steps = r.headers.get('X-Steps').split(',').map(Number), bytes = new Uint8Array(await r.arrayBuffer());
-  if (id !== trip || when !== S.when) return false;
+async function getShade({ lat, lon }, date) {
+  const r = await api(`/api/shade?lat=${lat}&lon=${lon}&date=${date}`);
+  return { steps: r.headers.get('X-Steps').split(',').map(Number), bytes: new Uint8Array(await r.arrayBuffer()) };
+}
+function useDay({ steps, bytes }) {
   Object.assign(S, { steps, bytes });
   $('rise').textContent = clockText(steps[0]);
   $('set').textContent = clockText(steps.at(-1));
   $('sun').max = steps.length - 1;
+}
+async function loadShade() {
+  const id = trip, when = S.when, day = await getShade(S.area, S.dates[when]);
+  if (id !== trip || when !== S.when) return false;
+  useDay(day);
   return true;
 }
+
+// Live: the sun where it really is, checked twice a minute.
+function liveTime() {
+  const now = wallClock(S.area.tz), m = +now.slice(11, 13) * 60 + +now.slice(14, 16);
+  if (now.slice(0, 10) !== S.dates.live) { // past midnight: tomorrow has its own shadows
+    S.dates.live = S.dates.today = now.slice(0, 10);
+    loadShade().then((ok) => { if (ok) { liveTime(); computeBars(); } }).catch(() => {});
+    return;
+  }
+  if (m < S.steps[0] || m > S.steps.at(-1)) {
+    S.night = true;
+    S.clock = m;
+    S.t = m < S.steps[0] ? 0 : S.steps.length - 1;
+    $('sun').value = S.t;
+    city.setNight();
+    plan();
+  } else setTime((m - S.steps[0]) / 15);
+}
+setInterval(() => { if (S.when === 'live' && S.area && !playing) liveTime(); }, 30_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.when === 'live' && S.area && !playing) liveTime(); });
 
 // A short sunrise when a city opens, so people see what the sun does before they touch it.
 let sweeping = 0;
@@ -105,7 +163,7 @@ function plan() { // at most one route calculation per frame
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const shade = shadeAt(S.bytes, S.g.m, S.t);
+    const shade = S.night ? () => 1 : shadeAt(S.bytes, S.g.m, S.t);
     S.fast = route(S.g, S.a, S.b, shade, 0);
     S.cool = route(S.g, S.a, S.b, shade, S.avoid);
     const same = S.fast && S.cool && S.fast.path.join() === S.cool.path.join();
@@ -118,6 +176,9 @@ function paint() {
   if (!S.cool) return;
   const mins = (v) => (v < .95 ? `${Math.round(v * 60)} sec` : `${v < 10 ? v.toFixed(1) : Math.round(v)} min`);
   $('pct').textContent = Math.round(S.cool.shade * 100);
+  $('of').innerHTML = S.night ? '% shade. The<br>sun is down' : '% of your walk<br>in the shade';
+  $('to').textContent = S.goal ? `To ${S.goal}` : '';
+  $('to').hidden = !S.goal;
   const extra = (S.cool.minutes - S.fast.minutes) * 60;
   $('cool').textContent = `${mins(S.cool.minutes)}${extra >= 1 ? ` (+${extra < 90 ? `${Math.round(extra)} sec` : mins(extra / 60)})` : ''}`;
   $('fast').textContent = `${mins(S.fast.minutes)} (${Math.round(S.fast.shade * 100)}% shade)`;
@@ -125,14 +186,15 @@ function paint() {
   legBar($('legs-cool'), S.cool, longest);
   legBar($('legs-fast'), S.fast, longest);
   $('sunmin').textContent = mins(S.cool.sunMinutes);
-  const m = minutesNow(), feels = S.when === 'today' && S.weather?.feels?.[Math.floor(m / 60)];
-  const label = clockText(m) + (Number.isFinite(feels) ? `, feels ${Math.round(feels)}°C` : '');
+  const m = minutesNow(), feels = S.when !== 'summer' && S.weather?.feels?.[Math.floor(m / 60)];
+  const label = (S.when === 'live' ? 'Live ' : '') + clockText(m) + (Number.isFinite(feels) ? `, feels ${Math.round(feels)}°C` : '');
   $('now').textContent = label;
   $('sun').setAttribute('aria-valuetext', `${label}. ${Math.round(S.cool.shade * 100)}% shade.`);
   drawBars();
 }
 
 function setTime(t) {
+  S.night = false;
   S.t = Math.min(S.steps.length - 1, Math.max(0, t));
   $('sun').value = S.t;
   city.setSun(sunPosition(localToUtc(S.dates[S.when], minutesNow(), S.area.tz), S.area.lat, S.area.lon), S.t / (S.steps.length - 1));
@@ -146,6 +208,7 @@ $('play').addEventListener('click', () => {
   if (playing) return stop();
   if (!S.bytes) return;
   sweeping++; strolling++;
+  offLive();
   city.walk(1);
   $('play').textContent = 'Pause';
   const n = S.steps.length - 1, from = S.t >= n - .5 ? 0 : S.t, t0 = performance.now();
@@ -197,19 +260,24 @@ function drawBars() {
 addEventListener('resize', drawBars);
 const walkChanged = () => { strolling++; city.walk(1); plan(); clearTimeout(walkChanged.t); walkChanged.t = setTimeout(computeBars, 120); };
 
-$('sun').addEventListener('input', (e) => { if (!S.steps) return; stop(); sweeping++; strolling++; city.walk(1); setTime(+e.target.value); });
+$('sun').addEventListener('input', (e) => { if (!S.steps) return; stop(); offLive(); sweeping++; strolling++; city.walk(1); setTime(+e.target.value); });
 $('avoid').addEventListener('input', (e) => { S.avoid = +e.target.value; walkChanged(); });
+const showWhen = () => document.querySelectorAll('[data-when]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.when === S.when));
+/** Moving the sun by hand means you are no longer looking at right now. Same day, so nothing to load. */
+function offLive() { if (S.when === 'live') { S.when = 'today'; showWhen(); } }
 document.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', async () => {
   if (S.when === b.dataset.when || !S.area) return;
   stop();
   const prev = S.when, clock = minutesNow();
   S.when = b.dataset.when;
   sweeping++;
-  const show = () => document.querySelectorAll('[data-when]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.when === S.when));
-  show();
+  showWhen();
   try {
-    if (await loadShade()) { setTime((clock - S.steps[0]) / 15); computeBars(); }
-  } catch (e) { S.when = prev; show(); $('now').textContent = e.message; }
+    if (S.dates[prev] === S.dates[S.when] || await loadShade()) {
+      if (S.when === 'live') liveTime(); else setTime((clock - S.steps[0]) / 15);
+      computeBars();
+    }
+  } catch (e) { S.when = prev; showWhen(); note(e.message); }
 }));
 
 // Pins are real buttons laid over the canvas: draggable, and movable with arrow keys.
@@ -220,7 +288,7 @@ for (const k of ['a', 'b']) {
     const g = city.toGround(x, y);
     if (!g) return;
     const n = nearestNode(S.g, ...g);
-    if (n !== S[k]) { S[k] = n; place(); walkChanged(); }
+    if (n !== S[k]) { S[k] = n; if (k === 'b') { S.goal = ''; S.goalGeo = toGeo(nodeAt(S.b)); } place(); walkChanged(); }
   };
   pin.addEventListener('pointerdown', (e) => {
     const s = city.toScreen([S.g.nodes[2 * S[k]], S.g.nodes[2 * S[k] + 1]]);
@@ -242,7 +310,7 @@ for (const k of ['a', 'b']) {
       const v = (vx * d[0] + vy * d[1]) / l;
       if (v > score) { score = v; best = n; }
     }
-    if (best >= 0) { S[k] = best; place(); walkChanged(); }
+    if (best >= 0) { S[k] = best; if (k === 'b') { S.goal = ''; S.goalGeo = toGeo(nodeAt(S.b)); } place(); walkChanged(); }
   });
 }
 function place() {
@@ -251,8 +319,136 @@ function place() {
     const s = city.toScreen([S.g.nodes[2 * S[k]], S.g.nodes[2 * S[k] + 1]]);
     $(`pin-${k}`).style.transform = `translate(${s.x}px, ${s.y}px)`;
   }
+  if (S.me) { const s = city.toScreen(S.me); $('me').style.transform = `translate(${s.x}px, ${s.y}px)`; }
+  placeLabels();
+  const [x, y] = city.looking;
+  $('area').hidden = Math.hypot(x, y) < 520 || !!S.follow;
 }
 city.onDraw(place);
+$('area').addEventListener('click', () => {
+  const [lat, lon] = toGeo(city.looking);
+  visit(+lat.toFixed(4), +lon.toFixed(4), '');
+});
+
+// Landmarks and street names. Nearest to the front wins; anything that would overlap is left out.
+let labels = [];
+function makeLabels() {
+  labels = [
+    ...S.area.places.map((p) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'spot';
+      el.textContent = p.name.length > 28 ? `${p.name.slice(0, 26).trim()}…` : p.name;
+      el.title = p.name;
+      el.tabIndex = -1; // the same places are in the search list, which is easier by keyboard
+      el.addEventListener('click', () => walkTo([p.x, p.y], p.name));
+      return { el, at: [p.x, p.y], up: 22 };
+    }),
+    ...S.area.streets.map((r) => {
+      const el = document.createElement('span');
+      el.className = 'road';
+      el.textContent = r.name;
+      return { el, at: [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2], ends: [r.a, r.b], up: 0 };
+    }),
+  ];
+  $('labels').replaceChildren(...labels.map((l) => l.el));
+  for (const l of labels) l.w = l.el.offsetWidth;
+}
+function placeLabels() {
+  const wide = innerWidth > 860, taken = [], most = wide ? 9 : 5;
+  let spots = 0;
+  for (const k of ['a', 'b']) { const s = city.toScreen(nodeAt(S[k])); taken.push([s.x - 30, s.y - 62, s.x + 30, s.y + 6]); }
+  if (S.me) { const s = city.toScreen(S.me); taken.push([s.x - 20, s.y - 20, s.x + 20, s.y + 20]); }
+  // Keep the route itself readable: no label may sit on it.
+  const way = pts(S.cool) || [];
+  for (let i = 1; i < way.length; i++) {
+    const p = city.toScreen(way[i - 1]), q = city.toScreen(way[i]), n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 16) || 1;
+    for (let j = 0; j <= n; j++) { const x = p.x + (q.x - p.x) * j / n, y = p.y + (q.y - p.y) * j / n; taken.push([x - 6, y - 6, x + 6, y + 6]); }
+  }
+  const left = wide ? 380 : 0, bottom = innerHeight - (wide ? 200 : 390);
+  for (const l of labels) {
+    const s = city.toScreen(l.at), x = s.x - l.w / 2, y = s.y - l.up - 14;
+    const box = [x - 6, y - 4, x + l.w + 6, y + 32];
+    const ok = s.ok && x > left && x + l.w < innerWidth - 8 && y > (wide ? 84 : 92) && s.y < bottom && !(l.ends ? false : spots >= most) && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+    l.el.hidden = !ok;
+    if (!ok) continue;
+    taken.push(box);
+    if (!l.ends) { spots++; l.el.style.transform = `translate(${x}px, ${y}px)`; continue; }
+    const [p, q] = l.ends.map((e) => city.toScreen(e));
+    let turn = Math.atan2(q.y - p.y, q.x - p.x);
+    if (Math.abs(turn) > Math.PI / 2) turn += Math.PI;
+    l.el.style.transform = `translate(${x}px, ${y + 4}px) rotate(${turn}rad)`;
+  }
+}
+
+/** Set the destination to a point on the loaded map. */
+function walkTo(at, name = '') {
+  S.b = nearestNode(S.g, ...at);
+  S.goal = name;
+  S.goalGeo = toGeo(at);
+  place();
+  walkChanged();
+  setTimeout(stroll, 200);
+}
+// A tap on the map, as opposed to a drag, also sets the destination.
+let press = null;
+$('map').addEventListener('pointerdown', (e) => { press = e.isPrimary ? [e.clientX, e.clientY, e.timeStamp] : null; });
+$('map').addEventListener('pointerup', (e) => {
+  if (!press || !S.g) return;
+  if (Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 6) { S.panned = true; return; } // looking around: stop steering the view
+  if (e.timeStamp - press[2] > 500) return;
+  const g = city.toGround(e.clientX, e.clientY);
+  if (g && inside(g, 60)) walkTo(g);
+});
+
+// Follow me: the start of the walk is wherever you are.
+const EDGE = 380; // metres from the centre before the next piece of map is fetched
+let watch = null, moving = false;
+function unfollow() {
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = null;
+  S.follow = false;
+  document.body.classList.remove('following');
+  if (S.g) $('pin-a').hidden = false;
+}
+function follow() {
+  if (!navigator.geolocation) return lost('This browser cannot share your location.');
+  unfollow();
+  S.follow = true;
+  S.panned = false;
+  document.body.classList.add('following');
+  if (S.area) note('Finding you'); else busy('Finding you');
+  let first = true;
+  watch = navigator.geolocation.watchPosition(async ({ coords: c }) => {
+    if (!S.follow || moving) return;
+    const me = [c.latitude, c.longitude], fresh = first || !S.area;
+    const far = fresh || Math.hypot(...toLocal(...me)) > EDGE;
+    if (far) {
+      moving = true;
+      first = false;
+      if (fresh) { S.when = 'live'; showWhen(); }
+      const goal = !fresh && S.goalGeo ? { geo: S.goalGeo, name: S.goal } : null;
+      // Rounded to about 100 m: the server learns the neighbourhood, and your exact position stays in this browser.
+      try { await go(+me[0].toFixed(3), +me[1].toFixed(3), '', { me, goal, quiet: !fresh }); note(''); } catch { if (fresh) { unfollow(); return; } } finally { moving = false; }
+    }
+    if (!S.follow) return;
+    S.me = toLocal(...me);
+    $('me').hidden = false;
+    const n = nearestNode(S.g, ...S.me);
+    if (!S.panned) city.lookAt(S.me);
+    if (n !== S.a) { S.a = n; walkChanged(); }
+    city.draw();
+  }, (e) => {
+    if (e.code !== 1 && S.me && !first) return; // the signal drops now and then: keep the last position and wait
+    lost(e.code === 1 ? 'Location is turned off for this site. Allow it in your browser, or search for a place.' : 'Your location is not available right now. Search for a place instead.');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+function lost(text) {
+  unfollow();
+  if (S.area) return note(text);
+  visit(40.7536, -73.9832, 'New York').then(() => note(text));
+}
+$('locate').addEventListener('click', follow);
 
 // Search
 const q = $('q'), hits = $('hits');
@@ -273,33 +469,46 @@ function show(items, msg) {
   hits.hidden = false;
   q.setAttribute('aria-expanded', 'true');
 }
-function pick(i) { const r = results[i]; if (!r) return; q.value = ''; close(); q.blur(); go(r.lat, r.lon, r.name); }
+function pick(i) {
+  const r = results[i];
+  if (!r) return;
+  q.value = '';
+  close();
+  q.blur();
+  const at = r.at || (S.area && toLocal(r.lat, r.lon));
+  if (at && inside(at)) return walkTo(at, r.name);
+  unfollow();
+  S.me = null;
+  $('me').hidden = true;
+  visit(r.lat, r.lon, r.name);
+}
+/** Landmarks on the loaded map, nearest to the start first. */
+function nearby(text = '') {
+  if (!S.area) return [];
+  const [x, y] = S.follow && S.me ? S.me : nodeAt(S.a), t = text.toLowerCase();
+  return S.area.places.filter((p) => p.name.toLowerCase().includes(t))
+    .map((p) => ({ name: p.name, at: [p.x, p.y], d: Math.hypot(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d).slice(0, 6)
+    .map((p) => ({ ...p, area: `${Math.max(10, Math.round(p.d / 10) * 10)} m away` }));
+}
 async function look(open) {
   const text = q.value.trim(), id = ++asked;
   if (text.length < 2) return close();
   try {
     const r = await (await api(`/api/search?q=${encodeURIComponent(text)}`)).json();
     if (id !== asked) return;
+    r.unshift(...nearby(text));
     if (open && r.length) { results = r; return pick(0); }
     show(r, r.length ? '' : 'No place by that name.');
-  } catch (e) { if (id === asked) show([], e.message); }
+  } catch (e) { if (id === asked) { const near = nearby(text); show(near, near.length ? '' : e.message); } }
 }
 q.addEventListener('input', () => { asked++; clearTimeout(timer); timer = setTimeout(look, 350); });
 q.addEventListener('blur', close);
-// An empty search offers the best-mapped cities.
+// An empty search offers what is around you, then the best-mapped cities.
 let presets;
 q.addEventListener('focus', async () => {
   if (q.value.trim()) return;
   try { presets ??= await (await api('/api/cities')).json(); } catch { return; }
-  if (document.activeElement === q && !q.value.trim()) show(presets);
-});
-$('locate').addEventListener('click', () => {
-  if (!navigator.geolocation) return show([], 'This browser cannot share your location.');
-  show([], 'Finding you');
-  navigator.geolocation.getCurrentPosition(
-    ({ coords: c }) => { close(); go(+c.latitude.toFixed(4), +c.longitude.toFixed(4), 'Your spot'); },
-    () => show([], 'Your location is not available. Search for a place instead.'),
-    { timeout: 10000, maximumAge: 60000 });
+  if (document.activeElement === q && !q.value.trim()) show([...nearby(), ...presets]);
 });
 q.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') close();
@@ -314,5 +523,6 @@ $('find').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(t
 
 const url = new URLSearchParams(location.search);
 const num = (k) => (url.has(k) && url.get(k) !== '' && Number.isFinite(+url.get(k)) ? +url.get(k) : null);
-if (num('lat') !== null && num('lon') !== null) go(num('lat'), num('lon'), (url.get('name') || 'Your spot').slice(0, 60)).then(computeBars);
-else go(40.7536, -73.9832, 'New York').then(computeBars);
+if (url.has('here')) follow();
+else if (num('lat') !== null && num('lon') !== null) visit(num('lat'), num('lon'), (url.get('name') || '').slice(0, 60));
+else visit(40.7536, -73.9832, 'New York');
